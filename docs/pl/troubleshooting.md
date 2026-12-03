@@ -31,6 +31,16 @@ Komunikaty polecenia `lithify` są po angielsku, więc poniżej podajemy je w or
 - Gdy raz na nim zagrasz, głośnik zapamięta logowanie i po ponownym uruchomieniu połączy się sam.
   Strona pokazuje wtedy „Konto Spotify: zapisane”.
 
+## Telefon widzi urządzenie, ale nie może się z nim połączyć
+
+- Kliknij *Sprawdź działanie* w karcie *Spotify Connect* na stronie głośnika. „Polecenia
+  z aplikacji Spotify, na które librespot nie mógł odpowiedzieć” oznacza, że polecenia aplikacji
+  zaginęły po drodze. *Ostatnie zdarzenia* mówią, kiedy to się stało.
+- Lithify 0.2.7 usuwa najczęstszą przyczynę: aplikację Spotify na iOS, która ponawia próbę co kilka
+  sekund, aż się podda. Zaktualizuj przyciskiem *Zaktualizuj wszystko* na stronie.
+- Jeśli to nadal się zdarza, kliknij *Uruchom ponownie* w tej samej karcie i wybierz urządzenie
+  w aplikacji jeszcze raz.
+
 ## Łączy się, ale nie ma dźwięku
 
 - Sprawdź *Głośność głośnika* na karcie *Spotify Connect* na stronie. Może być na zerze: podnieś

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use crate::settings;
 use crate::{
-    base_dir, cdn, utc_of, board_log, BUILD, event, find_bytes as find, find_pid, holds_pcm, http_date, in_route, librespot_args, link_note, log,
+    base_dir, cdn, utc_of, board_log, BUILD, event, find_bytes as find, find_pid, holds_pcm, http_date, in_route, librespot_args, link_note, log, lost_command,
     log_flush, mixer_of, official_spotify, opt_value, output_within, pcm_status_seen, proc_uptime_s, read_volume,
     read_within, restart_librespot_now, root_run, root_run_with, shared, spawn_named, system_uptime, take_place, trial_start,
     unreachable_routes, utc_now, wifi_seen, write_state, Config, Link, LinkNote, INSTALLED_FILE, LIBRESPOT_STATE_FILE,
@@ -2062,6 +2062,7 @@ fn test_librespot() -> String {
                 .num("expected", stats.expected)
                 .num("errors", stats.errors)
                 .num("sessions", stats.sessions)
+                .num("lost_commands", stats.lost_commands)
                 .raw("recent", arr(stats.recent.iter().map(|l| q(&redact_line(l)))))
                 .end(),
         )
@@ -2078,6 +2079,8 @@ struct LogStats {
     expected: u32,
     errors: u32,
     sessions: u32,
+    /// Commands from a Spotify app librespot could not answer (see `lost_command`).
+    lost_commands: u32,
     recent: Vec<String>,
     /// When the last track was loaded and librespot last signed in (milliseconds into the day,
     /// from the logcat time).
@@ -2184,6 +2187,9 @@ impl LogStats {
             return;
         }
         let lost = session_lost(line);
+        if lost_command(line) {
+            self.lost_commands += 1;
+        }
         if warn {
             self.warnings += 1;
             if lost {
@@ -3085,6 +3091,23 @@ mod tests {
         s.add(&format!("10-07 18:37:51.984 I/lithify-agent( 1133): [2026-10-07T16:37:51Z {dealer}"));
         assert_eq!((s.warnings, s.expected), (3, 4));
         assert_eq!(logcat_ms("short"), None);
+    }
+
+    #[test]
+    fn log_stats_count_the_commands_librespot_could_not_answer() {
+        let mut s = LogStats::default();
+        let line = |t: &str, rest: &str| format!("12-02 {t} I/lithify-agent( 3523): [2026-12-02T20:42:01Z {rest}");
+        // 2026-12-02 21:42, on the speaker: the iOS app's zeroconf login signed librespot in anew
+        // while it handled the app's transfer; the replaced dealer's drop is expected, the lost
+        // reply is not
+        s.add(&line("21:42:01.272", "WARN  librespot_connect::state::context] couldn't load context info because: context is not available. type: Default"));
+        s.add(&line("21:42:01.280", "INFO  librespot_core::session] Connecting to AP \"ap-gew4.spotify.com:4070\""));
+        s.add(&line("21:42:01.472", "INFO  librespot_core::session] Authenticated as '11***' !"));
+        s.add(&line("21:42:01.503", "WARN  librespot_core::dealer] Websocket connection failed: IO error: peer closed connection without sending TLS close_notify: https://XXXX"));
+        s.add(&line("21:42:01.504", "WARN  librespot_core::dealer] Wasn't able to reply to dealer request: channel closed"));
+        s.add(&line("21:42:01.754", "INFO  librespot_connect::spirc] active device is <0d5ac26d> with session <3k0AvNBQ>"));
+        assert_eq!((s.lost_commands, s.warnings, s.expected, s.sessions), (1, 1, 2, 1));
+        assert!(s.recent.iter().all(|l| l.contains("Wasn't able to reply")), "{:?}", s.recent);
     }
 
     #[test]
