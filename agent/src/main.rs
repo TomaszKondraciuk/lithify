@@ -3103,6 +3103,16 @@ fn note_link(line: &str) {
         *offline_exit_seen() = Some(Instant::now());
         return;
     }
+    if lost_command(line) {
+        let mut last = LOST_COMMAND_EVENT.lock().unwrap_or_else(|e| e.into_inner());
+        if lost_command_event_due(last.map(|t| t.elapsed())) {
+            *last = Some(Instant::now());
+            drop(last);
+            event("a command from a Spotify app went unanswered: librespot's connection to Spotify closed while it \
+                   handled it (the app then fails to connect)");
+        }
+        return;
+    }
     let mut login = LINK_LOGIN.lock().unwrap_or_else(|e| e.into_inner());
     let mut lost = link_lost();
     match link_note(line) {
@@ -3120,6 +3130,27 @@ fn note_link(line: &str) {
         }
         Some(LinkNote::DealerBack) => lost.dealer = None,
     }
+}
+
+/// librespot could not answer a command from a Spotify app (a transfer, play, pause): the
+/// connection the command came through closed while librespot handled it, and the app got no
+/// answer. Before the local patch zeroconf-same-account it came in runs: picking the device in the
+/// iOS app also logs in over zeroconf, librespot signed in anew and so closed the session that was
+/// handling the app's transfer, and the app tried both again, every 6 s, until it gave up.
+fn lost_command(line: &str) -> bool {
+    line.split_once(" librespot_core::dealer] ")
+        .is_some_and(|(_, msg)| msg.starts_with("Wasn't able to reply to dealer request"))
+}
+
+/// A run of lost commands is one event: the next one this long after the last event at the soonest.
+const LOST_COMMAND_GAP: Duration = Duration::from_secs(600);
+
+/// When a lost command was last an event.
+static LOST_COMMAND_EVENT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Is a lost command an event, the last one having been `since_last` ago (None: none yet)?
+fn lost_command_event_due(since_last: Option<Duration>) -> bool {
+    since_last.is_none_or(|d| d >= LOST_COMMAND_GAP)
 }
 
 /// librespot ended at its start because it could not reach Spotify (the internet is down, while
@@ -4048,6 +4079,26 @@ mod tests {
         let own = "10-07 15:36:14.000 I/lithify-agent( 3061): 2026-10-07 13:36:14Z lithify-agent[99] \
                    Connection to server closed. Websocket connection failed, Authenticated as x, active device is <>";
         assert_eq!(link_note(own), None);
+    }
+
+    #[test]
+    fn lost_commands_are_told_apart_and_told_once_a_run() {
+        // 2026-12-02 21:42, on the speaker: the iOS app's zeroconf login closed the session that
+        // was handling its transfer
+        assert!(lost_command(&librespot_line("WARN  librespot_core::dealer] Wasn't able to reply to dealer request: channel closed")));
+        assert!(!lost_command(&librespot_line(
+            "WARN  librespot_core::dealer] Websocket connection failed: IO error: peer closed connection without sending TLS close_notify"
+        )));
+        assert!(!lost_command(&librespot_line("INFO  librespot_core::session] Authenticated as '11***' !")));
+        // the agent's own event saying so is no lost command
+        let own = "12-02 21:42:01.600 I/lithify-agent( 2521): 2026-12-02 20:42:01Z lithify-agent[2523] \
+                   a command from a Spotify app went unanswered: Wasn't able to reply to dealer request";
+        assert!(!lost_command(own));
+        // the first of a run is an event, the next ones within ten minutes are not
+        assert!(lost_command_event_due(None));
+        assert!(!lost_command_event_due(Some(Duration::from_secs(6))));
+        assert!(!lost_command_event_due(Some(Duration::from_secs(599))));
+        assert!(lost_command_event_due(Some(LOST_COMMAND_GAP)));
     }
 
     #[test]

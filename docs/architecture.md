@@ -159,6 +159,15 @@ How it stays light and recovers on its own:
   stops an orphaned, childless `sh -c` that holds a core for 30 s (the page counts them).
 - **The page stays reachable**: when a custom `ui_port` cannot be used, the page falls back to
   the default port 8090.
+- **Commands an app got no answer to**: librespot logs `Wasn't able to reply to dealer request`
+  when the connection a command from an app came through (a transfer, play, pause) closed
+  while it handled the command. The agent makes the first of a run an event (then at most one
+  every 10 minutes), and the page's check counts them. Picking the device in Spotify's iOS app
+  can send a zeroconf login (addUser) of the signed-in account at the same moment as the transfer.
+  librespot used to sign in anew on every such login, which closed the session handling the
+  transfer: the app retried both every 6 s and never connected. The local patch
+  `zeroconf-same-account` keeps the session for such a login. A second one within a minute still
+  signs in anew, so a stuck session can be renewed from an app.
 - **Fail-fast routes expire** a day after their address was last resolved, and go away when the
   settings no longer ask for them.
 - **Audio CDNs picked by measurement** (`cdn_choice = "auto"`, `cdn.rs`): Spotify gives both

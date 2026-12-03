@@ -1,0 +1,95 @@
+From: Lithify <lithify@localhost>
+Subject: [PATCH] discovery: keep the session when the account signed in logs in again
+
+Picking the device in Spotify's iOS app can send a zeroconf addUser for the account librespot is
+signed in with, at the same moment as the transfer it sends through Spotify's servers. librespot
+shut down its session and signed in anew on every addUser, so the session that was handling the
+transfer went away before it could answer: the transfer was lost ("Wasn't able to reply to
+dealer request: channel closed"), and the app tried both again, every 6 s, until it gave up.
+
+An addUser for the account that is signed in, while its session runs, now keeps that session (and
+takes the new credentials for later reconnects). A second one within a minute of a kept one signs
+in anew as before, so a stuck session can still be renewed from an app.
+
+---
+diff --git a/src/main.rs b/src/main.rs
+index 03cd358c..dc50d6e3 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1907,6 +1907,21 @@ async fn set_env_var<K: AsRef<OsStr>, V: AsRef<OsStr>>(key: K, value: V) {
+     drop(permit);
+ }
+ 
++/// A second zeroconf login of the signed-in account this soon after one that kept its session
++/// signs in anew after all: a session that is stuck can still be renewed from an app.
++const SAME_ACCOUNT_RENEW: Duration = Duration::from_secs(60);
++
++/// Does a zeroconf login for `login` keep the running session of `signed_in`, the last login that
++/// kept it having come `kept_ago` (None: none since the last new sign-in)?
++///
++/// Spotify's iOS app logs the account in over zeroconf when the device is picked, while it sends
++/// the transfer through Spotify's servers at the same moment. Signing in anew would shut down the
++/// session that is handling that transfer: the transfer is lost, and the app sends both again, in
++/// a loop. For the account signed in already, the session stays instead.
++fn keeps_session(signed_in: &str, login: Option<&str>, kept_ago: Option<Duration>) -> bool {
++    !signed_in.is_empty() && login == Some(signed_in) && kept_ago.is_none_or(|d| d >= SAME_ACCOUNT_RENEW)
++}
++
+ #[tokio::main(flavor = "current_thread")]
+ async fn main() {
+     const RUST_BACKTRACE: &str = "RUST_BACKTRACE";
+@@ -1925,6 +1940,7 @@ async fn main() {
+     let mut spirc: Option<Spirc> = None;
+     let mut spirc_task: Option<Pin<_>> = None;
+     let mut auto_connect_times: Vec<Instant> = vec![];
++    let mut kept_session_at: Option<Instant> = None;
+     let mut discovery = None;
+     let mut connecting = false;
+     let mut _event_handler: Option<EventHandler> = None;
+@@ -2064,7 +2080,21 @@ async fn main() {
+                 }
+             }, if discovery.is_some() => {
+                 match credentials {
++                    Some(credentials) if spirc_task.is_some()
++                        && !connecting
++                        && !session.is_invalid()
++                        && keeps_session(
++                            &session.username(),
++                            credentials.username.as_deref(),
++                            kept_session_at.map(|t| t.elapsed()),
++                        ) =>
++                    {
++                        info!("Discovery: the account signed in already connected again; its session stays");
++                        kept_session_at = Some(Instant::now());
++                        last_credentials = Some(credentials);
++                    },
+                     Some(credentials) => {
++                        kept_session_at = None;
+                         last_credentials = Some(credentials.clone());
+                         auto_connect_times.clear();
+ 
+@@ -2173,3 +2203,24 @@ async fn main() {
+         _ = shutdown_tasks.join_all() => (),
+     }
+ }
++
++#[cfg(test)]
++mod lithify_tests {
++    use super::*;
++
++    #[test]
++    fn a_zeroconf_login_of_the_account_signed_in_keeps_its_session() {
++        let secs = |s| Some(Duration::from_secs(s));
++        // the iOS app picking the device: the account signed in already
++        assert!(keeps_session("user", Some("user"), None));
++        // the app trying again soon after a kept login: signs in anew (a stuck session)
++        assert!(!keeps_session("user", Some("user"), secs(6)));
++        assert!(!keeps_session("user", Some("user"), secs(59)));
++        assert!(keeps_session("user", Some("user"), Some(SAME_ACCOUNT_RENEW)));
++        // another account, a login without a name, no account signed in yet: sign in anew
++        assert!(!keeps_session("user", Some("other"), None));
++        assert!(!keeps_session("user", Some("User"), None));
++        assert!(!keeps_session("user", None, None));
++        assert!(!keeps_session("", Some(""), None));
++    }
++}

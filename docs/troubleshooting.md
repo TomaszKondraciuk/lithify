@@ -28,6 +28,15 @@ log lines of librespot and the Lithify agent.
 - After you have played on it once, the speaker keeps the login and connects by itself after
   restarts. The page then shows "Spotify account: saved".
 
+## The phone sees the device but cannot connect to it
+
+- Click *Run a check* on the *Spotify Connect* card of the speaker's page. "Commands from a
+  Spotify app that librespot could not answer" means the app's commands were lost on the way.
+  *Recent events* says when it happened.
+- Lithify 0.2.7 fixes the most common cause, Spotify's iOS app retrying every few seconds until
+  it gives up. Update with *Update everything* on the page.
+- If it still happens, click *Restart* on the same card, then pick the device in the app again.
+
 ## It connects, but there is no sound
 
 - Check *Speaker volume* on the page's *Spotify Connect* card. It may be at zero: raise it with

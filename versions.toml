@@ -18,7 +18,12 @@ commit = "99b6088bf3ea028f90192676ac1a337fa4b2ed12"
 #                       started the playlist's first track instead
 #   quiet-session-update  a session update librespot does not know (a jam member pausing) is a
 #                       debug line with its reason, not a 4 KB warning naming the jam's members
-local_patches = ["autoplay-refills", "log-keepalive-loss", "playlist-episodes", "quiet-session-update"]
+#   zeroconf-same-account  a zeroconf login of the account signed in already keeps its session:
+#                       signing in anew lost the transfer the iOS app sends at the same moment,
+#                       and the app retried both in a loop (a second one within a minute still
+#                       signs in anew)
+local_patches = ["autoplay-refills", "log-keepalive-loss", "playlist-episodes", "quiet-session-update",
+                 "zeroconf-same-account"]
 features = ["rustls-tls-webpki-roots", "alsa-backend", "with-libmdns"]
 # Refresh every dependency to its newest semver-compatible release at build time.
 update_deps = true

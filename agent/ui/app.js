@@ -58,6 +58,7 @@
       lr_ok: 'librespot answers ({0} ms) and is visible in Spotify Connect.', lr_not_running: 'librespot is not running.',
       lr_no_zeroconf: 'librespot runs, but its discovery service does not answer yet.',
       lr_log: 'Since {0}: {1} buffer underruns, {2} warnings, {3} errors.', lr_log_expected: '(not counting {0} expected messages)',
+      lr_lost_commands: 'Commands from a Spotify app that librespot could not answer: {0}. Its connection to Spotify closed while it handled them, and the app got no answer. If a phone could not connect to the speaker, this is why.',
       log_summary: 'Errors: {0}, warnings: {1}, expected messages (dimmed): {2}. Expected are the CDN servers fail-fast skips, librespot’s known, harmless notes and the moment of silence when a track is switched.',
       log_official_note: 'The official Spotify marks every message “E” (error), ordinary playback events too – they are not failures.',
       log_board_note: 'What the speaker and its amplifier board (it has a controller of its own) said to each other, kept across restarts. Times are the speaker’s; 01-01 means before its clock was set.',
@@ -226,6 +227,7 @@
       lr_ok: 'librespot odpowiada ({0} ms) i jest widoczny w Spotify Connect.', lr_not_running: 'librespot nie działa.',
       lr_no_zeroconf: 'librespot działa, ale jego usługa wykrywania jeszcze nie odpowiada.',
       lr_log: 'Od {0}: niedobory bufora: {1}, ostrzeżenia: {2}, błędy: {3}.', lr_log_expected: '(pominięte oczekiwane komunikaty: {0})',
+      lr_lost_commands: 'Polecenia z aplikacji Spotify, na które librespot nie mógł odpowiedzieć: {0}. Jego połączenie ze Spotify zamknęło się w trakcie ich obsługi i aplikacja nie dostała odpowiedzi. Jeśli telefon nie mógł połączyć się z głośnikiem, to właśnie dlatego.',
       log_summary: 'Błędy: {0}, ostrzeżenia: {1}, oczekiwane komunikaty (wyszarzone): {2}. Oczekiwane to serwery CDN pominięte przez fail-fast, znane, niegroźne komunikaty librespot i chwila ciszy przy przełączaniu utworu.',
       log_official_note: 'Oficjalny Spotify oznacza każdy komunikat literą „E” (błąd), także zwykłe zdarzenia odtwarzania – to nie są awarie.',
       log_board_note: 'Co głośnik i jego płytka wzmacniacza (ma własny sterownik) przekazali sobie nawzajem, zachowane po ponownym uruchomieniu. Czas jest czasem głośnika; 01-01 oznacza, że jego zegar nie był jeszcze ustawiony.',
@@ -1601,6 +1603,7 @@
           msg(good ? t('lr_ok', z.ms) : t(r.running ? 'lr_no_zeroconf' : 'lr_not_running'), good ? 'ok' : 'bad'),
           msg(t('lr_log', lg.since || '?', lg.underruns, lg.warnings, lg.errors)
             + (lg.expected ? ` ${t('lr_log_expected', lg.expected)}` : ''), lg.errors || lg.underruns > 3 ? 'warn' : ''),
+          lg.lost_commands ? msg(t('lr_lost_commands', lg.lost_commands), 'warn') : null,
           r.credentials_saved ? null : msg(t('account_none'), 'warn'),
           lg.recent.length ? el('pre', { text: lg.recent.join('\n') }) : null);
       } catch (e) {
